@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a reproducible problem in Boathouse.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. Remove secrets, tokens and private data from logs and screenshots.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the SQL editor
+        2. Run ...
+        3. See the error
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Catalog, SQL editor, Notebooks, Dashboards, Alerts, Jobs and pipelines, Compute, Models and serving, Access and governance, Settings and integrations, Installation, Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Boathouse commit or version
+      placeholder: main @ abc1234
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, browser, Node.js and Python versions, Spark and Unity Catalog versions.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: API log or browser console output.
+      render: text

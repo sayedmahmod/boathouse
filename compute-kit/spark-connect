@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+args=()
+case "${LAKEHOUSE_UC_CONNECTOR:-legacy}" in
+  legacy)
+    packages=io.delta:delta-spark_2.13:4.2.0,io.unitycatalog:unitycatalog-spark_2.13:0.3.0
+    # Delta pulls a newer client whose Java API differs from the legacy connector.
+    client=/tmp/unitycatalog-client-0.3.0.jar
+    curl -fsSL --retry 2 --max-time 45 -o "$client" "${LAKEHOUSE_MAVEN:-https://repo.maven.apache.org/maven2}/io/unitycatalog/unitycatalog-client/0.3.0/unitycatalog-client-0.3.0.jar"
+    printf '8aed5d3f684352d62f998ef653d0c9b398386d1914ee4923bafbdb219083841e  %s\n' "$client" | sha256sum -c
+    args+=(--exclude-packages io.unitycatalog:unitycatalog-client --jars "$client")
+    ;;
+  current) packages=io.delta:delta-spark_4.1_2.13:4.3.1,io.unitycatalog:unitycatalog-spark_4.1_2.13:0.7.0 ;;
+  *) printf 'Use legacy or current for LAKEHOUSE_UC_CONNECTOR.\n' >&2; exit 2 ;;
+esac
+case "${LAKEHOUSE_STORAGE:-s3}" in
+  s3)
+    packages+=,org.apache.hadoop:hadoop-aws:3.4.2
+    args+=(--conf spark.hadoop.fs.s3.impl=org.apache.hadoop.fs.s3a.S3AFileSystem)
+    ;;
+  azure)
+    packages+=,org.apache.hadoop:hadoop-azure:3.4.2
+    ;;
+  gcs)
+    packages+=,com.google.cloud.bigdataoss:gcs-connector:4.0.10
+    args+=(--conf spark.hadoop.fs.gs.impl=com.google.cloud.hadoop.fs.gcs.GoogleHadoopFileSystem)
+    ;;
+  file) ;;
+  *) printf 'Use s3, azure, gcs or file for LAKEHOUSE_STORAGE.\n' >&2; exit 2 ;;
+esac
+if [[ -n ${LAKEHOUSE_EXTRA_PACKAGES:-} ]]; then
+  packages+=,"${LAKEHOUSE_EXTRA_PACKAGES}"
+fi
+if [[ -f /kit/conf/spark-defaults.conf ]]; then
+  args+=(--properties-file /kit/conf/spark-defaults.conf)
+fi
+if [[ -n ${LAKEHOUSE_UC_SPARK_URL:-} ]]; then
+  args+=(--conf "spark.sql.catalog.unity.uri=${LAKEHOUSE_UC_SPARK_URL}")
+fi
+
+mkdir -p /tmp/lakehouse-ivy
+exec /opt/spark/sbin/start-connect-server.sh --wait \
+  --master "${SPARK_MASTER:-local[*]}" \
+  --driver-memory "${SPARK_DRIVER_MEMORY:-4g}" \
+  --packages "$packages" --repositories "${LAKEHOUSE_MAVEN:-https://repo.maven.apache.org/maven2}" \
+  --conf spark.jars.ivy=/tmp/lakehouse-ivy \
+  --conf spark.connect.grpc.binding.host=0.0.0.0 \
+  --conf spark.connect.grpc.binding.port=15002 \
+  --conf spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension \
+  --conf spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog \
+  "${args[@]}"

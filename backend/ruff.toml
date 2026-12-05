@@ -1,0 +1,8 @@
+# Ruff settings for the Boathouse API.
+target-version = "py312"
+line-length = 160
+
+[lint]
+select = ["E", "F", "W"]
+# Short guard statements on one line are an accepted style in this code base.
+ignore = ["E501", "E702"]

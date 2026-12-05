@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Boathouse model adapter protocol v1",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/event" }
+  ],
+  "$defs": {
+    "version": { "const": "lakehouse.model.v1" },
+    "manifest": {
+      "type": "object",
+      "required": ["protocol", "name", "argv"],
+      "properties": {
+        "protocol": { "$ref": "#/$defs/version" },
+        "name": { "type": "string" },
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "prefixItems": [{ "type": "string", "pattern": "^/" }],
+          "items": { "type": "string" }
+        },
+        "env": { "type": "array", "items": { "type": "string" } },
+        "models": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["protocol", "type", "model", "prompt"],
+      "properties": {
+        "protocol": { "$ref": "#/$defs/version" },
+        "type": { "const": "generate" },
+        "model": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string" }
+      }
+    },
+    "event": {
+      "type": "object",
+      "required": ["protocol", "type"],
+      "properties": {
+        "protocol": { "$ref": "#/$defs/version" },
+        "type": { "enum": ["delta", "done", "error"] },
+        "text": { "type": "string", "minLength": 1 },
+        "output": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "usage": {
+          "type": "object",
+          "properties": {
+            "input_tokens": { "type": "integer", "minimum": 0 },
+            "output_tokens": { "type": "integer", "minimum": 0 },
+            "cached_input_tokens": { "type": "integer", "minimum": 0 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "delta" } } },
+          "then": { "required": ["text"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "done" } } },
+          "then": { "required": ["output"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "error" } } },
+          "then": { "required": ["message"] }
+        }
+      ]
+    }
+  }
+}
