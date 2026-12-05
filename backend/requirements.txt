@@ -3,7 +3,7 @@
 pyspark-client==4.1.0
 fastapi>=0.115
 uvicorn[standard]>=0.30
-httpx>=0.27
+httpx>=0.29.0
 cryptography>=44
 # Model serving: loads MLflow models of registered versions (serving.py).
 mlflow-skinny>=3,<4
