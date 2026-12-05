@@ -4,18 +4,29 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
       frontend:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # Major upgrades need a planned migration.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /backend
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
       backend:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # The Spark Connect client must match the Spark server version of the data stack.
+      - dependency-name: pyspark-client
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
