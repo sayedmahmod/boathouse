@@ -7,7 +7,7 @@ httpx>=0.27
 cryptography>=44
 # Model serving: loads MLflow models of registered versions (serving.py).
 mlflow-skinny>=3,<4
-scikit-learn>=1.5
+scikit-learn>=1.9.1
 cloudpickle>=3
 skops>=0.10
 # Guarded AI edit pipeline (app/ai_graph.py). Tracing to hosted services is off.
