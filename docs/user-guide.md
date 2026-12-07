@@ -16,6 +16,7 @@ This guide describes each area of Boathouse. The sidebar groups the areas into *
 - [Serving endpoints](#serving-endpoints)
 - [Lineage](#lineage)
 - [Workspace files and search](#workspace-files-and-search)
+- [AI guardrails](#ai-guardrails)
 
 ## Catalog Explorer
 
@@ -184,8 +185,26 @@ Press `⌘K` to search across workspace objects and Unity Catalog assets. **Rece
 
 ![Dashboard in dark mode](assets/screenshots/dashboard-dark.png)
 
+## AI guardrails
+
+![AI guardrails playground with redacted credentials and an email address](assets/screenshots/ai-guardrails-playground.png)
+
+**AI guardrails** in the **Workspace** group checks everything that goes to an AI model and everything that comes back. When governance is on, only administrators can open it.
+
+- **Overview:** the edit pipeline, decision counts of the last 24 hours and the effective policy of a surface and AI identity.
+- **Rulesets:** named lists of rules. Edit a ruleset as a form or as JSON. **Test these rules** runs unsaved rules on sample text. **From template** adds a ready-made ruleset.
+- **AI roles:** the mode (**Enforce** or **Monitor**), rulesets, extra instructions and repair attempts.
+- **AI identities:** the role, default surfaces, bound users and service accounts, allowed models and a rate limit.
+- **Playground:** runs text against the policy of an identity or against chosen rulesets. **Samples** loads example input.
+- **Decisions:** what the guardrails did for each request. The log stores rules and offsets, never the text.
+
+In the **SQL editor** and in **Notebooks**, **Edit with AI** has an **AI identity** picker when more than one identity is enabled. The dialog shows the guardrail progress and a summary of findings. A user bound to an AI identity always runs as that identity, whatever the picker shows.
+
+See [AI guardrails](ai-guardrails.md) for rule types, the default setup and limits.
+
 ## Related documents
 
 - [Feature coverage](feature-coverage.md)
 - [Limitations](limitations.md)
 - [Integrations](integrations.md)
+- [AI guardrails](ai-guardrails.md)

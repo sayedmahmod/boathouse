@@ -81,6 +81,12 @@ Orchestrate notebooks, SQL and saved queries as task graphs with dependencies, s
 
 <img alt="Job task graph with dependent notebook and SQL tasks" src="docs/assets/screenshots/job.png" width="900">
 
+### AI guardrails
+
+Every AI edit runs through a state graph that checks the input and the output. Build rulesets from typed rules for credentials, personal data, prompt injection, SQL statements, Python imports and JSON schemas. Rules block, redact, warn or log. Attach rulesets to AI roles and AI identities, bind service accounts to an identity, and test everything in a playground.
+
+<img alt="AI guardrails overview with the edit pipeline, the effective policy and decision counts" src="docs/assets/screenshots/ai-guardrails.png" width="900">
+
 ### More
 
 | Area | What you get |
@@ -90,7 +96,7 @@ Orchestrate notebooks, SQL and saved queries as task graphs with dependencies, s
 | Ingestion | Upload CSV, JSON or Parquet, preview it and load it into a Delta table. |
 | Model registry | MLflow models in Unity Catalog with versions, aliases, tags and deployment jobs. |
 | Model serving | REST endpoints for MLflow pyfunc models, with traffic split, metrics and events. |
-| AI assistant | Edits SQL and Python cells through OpenAI, Anthropic, Gemini, Mistral, Ollama and others, or a local Codex or Claude Code CLI. |
+| AI assistant | Edits SQL and Python cells through OpenAI, Anthropic, Gemini, Mistral, Ollama and others, or a local Codex or Claude Code CLI. Every edit passes the [AI guardrails](docs/ai-guardrails.md). |
 | Governance | Local users, roles, `BROWSE`/`SELECT`/`RUN` grants, service-account tokens and an audit log. |
 | Theming | Light and dark themes and a custom accent colour. |
 
@@ -158,6 +164,7 @@ The browser never talks to Spark or Unity Catalog directly. Spark Connect speaks
 | Environment variables | [Configuration](docs/configuration.md) |
 | Model providers and remote compute | [Integrations](docs/integrations.md) |
 | Users, grants and trust boundary | [Governance and security](docs/governance-and-security.md) |
+| AI rulesets, roles and identities | [AI guardrails](docs/ai-guardrails.md) |
 | Components and request flow | [Architecture](docs/architecture.md) |
 | Known limits | [Limitations](docs/limitations.md) |
 | Common problems | [Troubleshooting](docs/troubleshooting.md) |

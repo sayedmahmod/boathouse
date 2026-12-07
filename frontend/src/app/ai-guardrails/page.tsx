@@ -93,7 +93,7 @@ export default function AiGuardrailsPage() {
 
         {(tab === "rulesets" || tab === "roles" || tab === "identities") && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <SearchInput className="w-72" placeholder={`Filter ${TABS.find((t) => t.id === tab)?.label.toLowerCase()}`} value={filter} onChange={setFilter} />
+            <SearchInput className="w-72" placeholder={`Filter ${tab === "rulesets" ? "rulesets" : tab === "roles" ? "AI roles" : "AI identities"}`} value={filter} onChange={setFilter} />
             {tab === "rulesets" && templates.data && (
               <Dropdown
                 align="left"
@@ -589,7 +589,10 @@ function Events({ identities }: { identities: AiIdentity[] }) {
               { key: "decision", header: "Decision", render: (e) => <DecisionBadge decision={e.decision} enforced={e.enforced} /> },
               { key: "stage", header: "Stage", render: (e) => `${e.stage}${e.attempt ? ` · repair ${e.attempt}` : ""}` },
               { key: "identity", header: "AI identity", render: (e) => (
-                <span>{e.identity_name || "—"} <span style={{ color: "var(--text-secondary)" }}>{e.role_name}</span></span>
+                <span>
+                  {e.identity_name || "—"}
+                  {e.role_name && e.role_name !== e.identity_name && <span style={{ color: "var(--text-secondary)" }}> · {e.role_name}</span>}
+                </span>
               ) },
               { key: "actor", header: "Actor", render: (e) => e.actor },
               { key: "surface", header: "Surface", render: (e) => e.surface },
