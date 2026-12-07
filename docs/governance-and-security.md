@@ -40,14 +40,9 @@ The command sets a new password and revokes all sessions of that account.
 
 ## Service accounts
 
-Service accounts authenticate with revocable bearer tokens that expire. Copy a token when Boathouse issues it, because it is shown only once. With a `RUN` grant, a service account can start an existing job:
+Service accounts authenticate with revocable bearer tokens that expire. Open **Access → Service accounts** and choose **Issue API token**. Use a scope template for jobs, catalog access, compute monitoring, AI editing or another common workflow. Copy the secret when it appears.
 
-```bash
-curl -X POST http://localhost:3002/api/automation/jobs/JOB_ID/run \
-  -H "Authorization: Bearer $BOATHOUSE_TOKEN"
-```
-
-The job runs with its saved configuration. The response contains the run ID and status.
+The approved job API uses a `RUN` grant together with the token's job scopes and optional job list. Catalog reader scopes check the service account's catalog grants. See the [workspace API](api.md) for templates, endpoints and job examples.
 
 ## Audit log
 

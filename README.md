@@ -97,7 +97,7 @@ Every AI edit runs through a state graph that checks the input and the output. B
 | Model registry | MLflow models in Unity Catalog with versions, aliases, tags and deployment jobs. |
 | Model serving | REST endpoints for MLflow pyfunc models, with traffic split, metrics and events. |
 | AI assistant | Edits SQL and Python cells through OpenAI, Anthropic, Gemini, Mistral, Ollama and others, or a local Codex or Claude Code CLI. Every edit passes the [AI guardrails](docs/ai-guardrails.md). |
-| Governance | Local users, roles, `BROWSE`/`SELECT`/`RUN` grants, service-account tokens and an audit log. |
+| Governance | Local users, roles, `BROWSE`/`SELECT`/`RUN` grants, scoped service-account tokens and an audit log. |
 | Theming | Light and dark themes and a custom accent colour. |
 
 <img alt="Compute page with Spark workers and running applications" src="docs/assets/screenshots/compute.png" width="900">
@@ -164,6 +164,7 @@ The browser never talks to Spark or Unity Catalog directly. Spark Connect speaks
 | Environment variables | [Configuration](docs/configuration.md) |
 | Model providers and remote compute | [Integrations](docs/integrations.md) |
 | Users, grants and trust boundary | [Governance and security](docs/governance-and-security.md) |
+| Scoped tokens, job automation and OpenAPI | [Workspace API](docs/api.md) |
 | AI rulesets, roles and identities | [AI guardrails](docs/ai-guardrails.md) |
 | Components and request flow | [Architecture](docs/architecture.md) |
 | Known limits | [Limitations](docs/limitations.md) |

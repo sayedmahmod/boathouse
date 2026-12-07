@@ -106,6 +106,7 @@ async def edit(body: EditIn, request: Request) -> StreamingResponse:
             "identity_id": body.identity_id,
         },
         "principal": dict(principal) if principal else None,
+        "require_bound_identity": getattr(request.state, "api_token_policy", None) is not None,
         "actor": principal["name"] if principal else settings.workspace_user,
         "provider": provider,
         "model": model,

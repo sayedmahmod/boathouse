@@ -202,6 +202,12 @@ In the **SQL editor** and in **Notebooks**, **Edit with AI** has an **AI identit
 
 See [AI guardrails](ai-guardrails.md) for rule types, the default setup and limits.
 
+## Access and API tokens
+
+Open **Access → Service accounts** to issue an API token. Choose a scope template for the integration, then customize permissions if needed.
+
+For CI and schedulers, choose **Job runner**. Use **Permissions** to grant `RUN` for the intended jobs. The token can start approved jobs and poll run status. See the [workspace API](api.md) for request examples and the other templates.
+
 ## Related documents
 
 - [Feature coverage](feature-coverage.md)

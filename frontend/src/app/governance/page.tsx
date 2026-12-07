@@ -4,6 +4,7 @@ import { Copy, EllipsisVertical, Plus, RefreshCw, ShieldCheck } from "lucide-rea
 import { useSearchParams } from "next/navigation";
 import React, { Suspense, useState } from "react";
 
+import { IssueApiTokenDialog } from "@/components/governance/IssueApiTokenDialog";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { useWorkspaceSession } from "@/components/shell/WorkspaceSession";
 import {
@@ -25,7 +26,8 @@ const TABS = [
 
 type Dialog =
   | { kind: "new-user" | "new-service" | "new-role" | "grant" }
-  | { kind: "edit" | "roles" | "issue-token" | "tokens"; principal: GovernancePrincipal }
+  | { kind: "edit" | "roles" | "tokens"; principal: GovernancePrincipal }
+  | { kind: "issue-token"; principal: GovernancePrincipal }
   | { kind: "secret"; secret: string; expiry: string }
   | { kind: "confirm"; title: string; description: string; action: () => Promise<unknown>; success: string };
 
@@ -118,8 +120,8 @@ function AccessManager({ resource, level }: { resource: string; level: Governanc
               { label: "Edit identity", onClick: () => setDialog({ kind: "edit", principal: row }) },
               { label: "Assign roles", onClick: () => setDialog({ kind: "roles", principal: row }) },
               ...(row.kind === "service" ? [
-                { label: "Issue token", disabled: !row.enabled, onClick: () => setDialog({ kind: "issue-token", principal: row }) },
-                { label: "Manage tokens", onClick: () => setDialog({ kind: "tokens", principal: row }) },
+                { label: "Issue API token", disabled: !row.enabled, onClick: () => setDialog({ kind: "issue-token", principal: row }) },
+                { label: "Manage API tokens", onClick: () => setDialog({ kind: "tokens", principal: row }) },
               ] : []),
             ]} /> },
           ]} />
@@ -166,12 +168,16 @@ function AccessManager({ resource, level }: { resource: string; level: Governanc
         </>}
       </div>
 
-      {dialog && data && <GovernanceDialog
-        key={dialog.kind} dialog={dialog} data={data} resource={focusResource ? resource : ""} level={level}
-        onClose={() => setDialog(null)} onDone={finish} onReveal={(secret, expiry) => {
+      {dialog?.kind === "issue-token" && data && <IssueApiTokenDialog
+        principal={dialog.principal} snapshot={data} onClose={() => setDialog(null)}
+        onReveal={(secret, expiry) => {
           snapshot.reload();
           setDialog({ kind: "secret", secret, expiry });
         }}
+      />}
+      {dialog && dialog.kind !== "issue-token" && data && <GovernanceDialog
+        key={dialog.kind} dialog={dialog} data={data} resource={focusResource ? resource : ""} level={level}
+        onClose={() => setDialog(null)} onDone={finish}
         onRevoke={(token) => setDialog({
           kind: "confirm", title: "Revoke token?", description: `Requests using “${token.label}” will stop working immediately.`,
           action: () => api.governance.revokeToken(token.id), success: "Token revoked",
@@ -181,14 +187,13 @@ function AccessManager({ resource, level }: { resource: string; level: Governanc
   );
 }
 
-function GovernanceDialog({ dialog, data, resource, level, onClose, onDone, onReveal, onRevoke }: {
-  dialog: Dialog;
+function GovernanceDialog({ dialog, data, resource, level, onClose, onDone, onRevoke }: {
+  dialog: Exclude<Dialog, { kind: "issue-token" }>;
   data: GovernanceSnapshot;
   resource: string;
   level: GovernanceGrant["level"];
   onClose: () => void;
   onDone: (message: string) => void;
-  onReveal: (secret: string, expiry: string) => void;
   onRevoke: (token: GovernanceToken) => void;
 }) {
   const principal = "principal" in dialog ? dialog.principal : null;
@@ -202,7 +207,6 @@ function GovernanceDialog({ dialog, data, resource, level, onClose, onDone, onRe
   const [scope, setScope] = useState<GovernanceGrant["level"]>(resource ? level : "table");
   const [path, setPath] = useState(resource);
   const [privilege, setPrivilege] = useState<"browse" | "select">("select");
-  const [days, setDays] = useState("30");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
@@ -287,23 +291,23 @@ function GovernanceDialog({ dialog, data, resource, level, onClose, onDone, onRe
         ]} /></Field>
       </>}
     </>;
-  } else if (dialog.kind === "issue-token" && principal) {
-    title = `Issue token for ${principal.name}`;
-    submit = async () => {
-      const result = await api.governance.issueToken(principal.id, name.trim(), Number(days));
-      onReveal(result.secret, result.expires_at);
-    };
-    fields = <>
-      <Field label="Token name" required><Input required value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} /></Field>
-      <Field label="Expires in (days)" required><Input type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} required /></Field>
-    </>;
   } else if (dialog.kind === "tokens" && principal) {
-    title = `Tokens for ${principal.name}`;
+    title = `API tokens for ${principal.name}`;
     const tokens = data.tokens.filter((token) => token.principal_id === principal.id);
-    fields = tokens.length ? tokens.map((token) => <div key={token.id} className="flex items-center gap-4 py-2" style={{ borderBottom: "1px solid var(--border)" }}>
-      <div className="min-w-0 flex-1"><div className="truncate font-medium">{token.label}</div><div className="text-xs" style={{ color: "var(--text-secondary)" }}>Expires {formatDateTime(token.expires_at)}</div></div>
+    fields = tokens.length ? tokens.map((token) => <div key={token.id} className="flex items-start gap-4 border-b border-[var(--border)] py-2">
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{token.label}</div>
+        <div className="text-xs text-[var(--text-secondary)]">Expires {formatDateTime(token.expires_at)}</div>
+        {token.scopes?.length ? <details className="mt-1 text-xs">
+          <summary className="cursor-pointer">{token.scopes.length} API {token.scopes.length === 1 ? "scope" : "scopes"}{token.template_id && ` · ${token.template_id}`}</summary>
+          <p className="mt-1 break-words text-[var(--text-secondary)]">{token.scopes.join(", ")}</p>
+          {token.job_ids && <ul className="mt-1 text-[var(--text-secondary)]">
+            {token.job_ids.map((id) => <li key={id}>{data.grants.find((grant) => grant.level === "job" && grant.resource_id === id)?.path ?? id}</li>)}
+          </ul>}
+        </details> : <p className="text-xs text-[var(--text-secondary)]">{token.scopes === null ? "Legacy grant-based token" : "Scope policy unavailable"}</p>}
+      </div>
       <Button size="sm" onClick={() => onRevoke(token)}>Revoke</Button>
-    </div>) : <p>This service account has no tokens.</p>;
+    </div>) : <p>This service account has no API tokens.</p>;
   } else if (dialog.kind === "secret") {
     title = "Copy the new token";
     fields = <>
@@ -327,7 +331,7 @@ function GovernanceDialog({ dialog, data, resource, level, onClose, onDone, onRe
   return <Modal open onClose={onClose} title={title} footer={<>
     <Button disabled={busy} onClick={onClose}>{submit ? "Cancel" : "Done"}</Button>
     {submit && <Button form="governance-action" type="submit" variant={dialog.kind === "confirm" ? "danger" : "primary"} disabled={disabled} loading={busy}>
-      {dialog.kind === "grant" ? "Grant access" : dialog.kind === "issue-token" ? "Issue token" : dialog.kind === "confirm" ? "Confirm" : "Save"}
+      {dialog.kind === "grant" ? "Grant access" : dialog.kind === "confirm" ? "Confirm" : "Save"}
     </Button>}
   </>}>
     <form id="governance-action" className="flex flex-col gap-3" onSubmit={async (event) => {

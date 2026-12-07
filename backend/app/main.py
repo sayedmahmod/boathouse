@@ -14,10 +14,10 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from . import compute_connections, compute_monitor, db, governance, scheduler, serving as serving_runtime, spark
+from . import api_scopes, compute_connections, compute_monitor, db, governance, scheduler, serving as serving_runtime, spark
 from .config import settings
 from .routers import (
-    ai, alerts, catalog, compute, dashboards, governance as governance_routes, guardrails, ingestion, integrations, jobs, lineage, notebooks, pipelines,
+    ai, alerts, automation, catalog, compute, dashboards, governance as governance_routes, guardrails, ingestion, integrations, jobs, lineage, notebooks, pipelines,
     serving, sql, streaming, workspace,
 )
 
@@ -72,7 +72,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
     return await request_validation_exception_handler(request, exc)
 
 
-for router in (catalog, sql, compute, jobs, pipelines, dashboards, alerts, notebooks, lineage, workspace, streaming, ingestion, ai, serving, governance_routes, guardrails, integrations):
+for router in (catalog, sql, compute, jobs, pipelines, dashboards, alerts, notebooks, lineage, workspace, streaming, ingestion, ai, serving, governance_routes, automation, guardrails, integrations):
     app.include_router(router.router, prefix="/api")
 
 
@@ -97,3 +97,15 @@ async def config() -> dict:
 @app.get("/api/health")
 async def health() -> dict:
     return {"status": "ok"}
+
+
+_default_openapi = app.openapi
+
+
+def _workspace_openapi() -> dict:
+    schema = _default_openapi()
+    api_scopes.annotate_openapi(schema)
+    return schema
+
+
+app.openapi = _workspace_openapi

@@ -9,9 +9,9 @@ from datetime import timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .. import db, governance as gov, orchestrator, uc
+from .. import api_scopes, db, governance as gov, orchestrator, uc
 
 router = APIRouter(tags=["governance"])
 Name = Annotated[str, Field(pattern=f"^{gov.NAME_PATTERN}$")]
@@ -151,8 +151,33 @@ class GrantIn(BaseModel):
 
 
 class TokenIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     label: str = Field(min_length=1, max_length=80)
     days: int = Field(default=30, ge=1, le=365)
+    template_id: str | None = Field(default=None, max_length=64)
+    scopes: list[str] | None = Field(default=None, min_length=1, max_length=len(api_scopes.SCOPES))
+    job_ids: list[api_scopes.TokenRef] | None = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_policy(self):
+        if self.template_id is not None and self.template_id not in api_scopes.TEMPLATES:
+            raise ValueError("Choose a known scope template")
+        if self.scopes is not None and set(self.scopes) - api_scopes.SCOPES.keys():
+            raise ValueError("Choose known API scopes")
+        policy = self.policy()
+        if self.job_ids and (not policy or not policy.scopes & api_scopes.JOB_SCOPES):
+            raise ValueError("Job IDs require at least one approved job scope")
+        return self
+
+    def policy(self) -> api_scopes.Policy | None:
+        template = api_scopes.TEMPLATES.get(self.template_id) if self.template_id else None
+        if self.scopes is None and template is None:
+            return None
+        return api_scopes.Policy(
+            scopes=frozenset(self.scopes if self.scopes is not None else template.scopes),
+            template_id=self.template_id,
+            job_ids=frozenset(self.job_ids) if self.job_ids is not None else None,
+        )
 
 
 @router.get("/governance")
@@ -163,8 +188,13 @@ async def governance_snapshot() -> dict:
         "memberships": db.query("SELECT * FROM governance_members"),
         "grants": db.query("SELECT g.id, g.principal_id, g.role_id, g.level, COALESCE(j.name, g.path) AS path, g.resource_id, g.privilege, g.created_at"
                            " FROM governance_grants g LEFT JOIN jobs j ON g.level = 'job' AND j.id = g.resource_id ORDER BY path, privilege"),
-        "tokens": db.query("SELECT id, principal_id, label, created_at, expires_at FROM governance_credentials WHERE kind = 'token' ORDER BY created_at DESC"),
+        "tokens": gov.token_inventory(),
     }
+
+
+@router.get("/governance/api-scopes")
+async def available_api_scopes() -> dict:
+    return api_scopes.catalog()
 
 
 @router.post("/governance/principals", status_code=201)
@@ -200,6 +230,8 @@ async def update_principal(principal_id: str, body: PrincipalPatch, request: Req
                      (active, admin, password, principal_id))
         if not active or password is not None or admin != principal["is_admin"]:
             conn.execute("DELETE FROM governance_credentials WHERE principal_id = ?", (principal_id,))
+            if principal["kind"] == "service":
+                gov.cleanup_token_policies(conn)
         gov.audit_operation(conn, request.state.principal["name"], "principal_updated", principal["name"])
     return db.query_one(_PRINCIPALS + " WHERE id = ?", (principal_id,))
 
@@ -286,7 +318,12 @@ async def revoke_grant(grant_id: str, request: Request) -> dict:
 @router.post("/governance/principals/{principal_id}/tokens", status_code=201)
 async def create_token(principal_id: str, body: TokenIn, request: Request, response: Response) -> dict:
     response.headers["Cache-Control"] = "no-store"
-    return gov.issue_credential(principal_id, "token", body.label, timedelta(days=body.days), actor=request.state.principal["name"])
+    policy = body.policy()
+    if policy and policy.job_ids and not policy.job_ids <= gov.approved_job_ids(principal_id):
+        raise HTTPException(422, "Each selected job must have a RUN grant for the service account")
+    credential = gov.issue_credential(principal_id, "token", body.label, timedelta(days=body.days),
+                                      actor=request.state.principal["name"], policy=policy)
+    return {**credential, **api_scopes.policy_info(policy)} if policy else credential
 
 
 @router.delete("/governance/tokens/{token_id}")
@@ -295,6 +332,7 @@ async def revoke_token(token_id: str, request: Request) -> dict:
         row = conn.execute("DELETE FROM governance_credentials WHERE id = ? AND kind = 'token' RETURNING principal_id", (token_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Token not found")
+        gov.cleanup_token_policies(conn)
         gov.audit_operation(conn, request.state.principal["name"], "token_revoked", row["principal_id"])
     return {"status": "revoked"}
 
@@ -304,14 +342,22 @@ async def audit_log(limit: int = Query(100, ge=1, le=500)) -> list[dict]:
     return db.query("SELECT * FROM governance_audit ORDER BY time DESC, rowid DESC LIMIT ?", (limit,))
 
 
+class ApprovedRunStart(BaseModel):
+    id: str
+    status: str
+
+
 @router.post("/automation/jobs/{job_id}/run", status_code=202)
-async def run_approved_job(job_id: str, request: Request) -> dict:
+async def run_approved_job(job_id: str, request: Request, response: Response) -> ApprovedRunStart:
     identity = getattr(request.state, "principal", None)
     if not identity or identity["kind"] != "service":
         raise HTTPException(403, "Use a scoped service account token")
     # The job definition and parameters are managed by workspace administrators.
     # Automation accepts only the job ID; the caller cannot supply task inputs.
-    run = orchestrator.start_run(job_id, trigger=f"service:{identity['name']}", allow_queue=False)
+    scoped = request.state.api_token_policy is not None
+    run = orchestrator.start_run(job_id, trigger=f"service:{identity['name']}", allow_queue=scoped)
     if not run:
         raise HTTPException(409, "The job is busy, empty, or unavailable")
-    return {"id": run["id"], "status": run["status"]}
+    if scoped and "jobs:status" in request.state.api_token_policy.scopes:
+        response.headers["Location"] = str(request.app.url_path_for("approved_run_status", job_id=job_id, run_id=run["id"]))
+    return ApprovedRunStart(id=run["id"], status=run["status"])

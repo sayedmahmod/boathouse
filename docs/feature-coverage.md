@@ -27,6 +27,7 @@ This table compares common capabilities of commercial lakehouse platforms with w
 | Lineage | **Derived** | Built from executed SQL, because Unity Catalog OSS records none. |
 | Workspace governance | **Available** | Local users, roles, service accounts, scoped grants and audit events. |
 | Data and job permissions | **Workspace API** | `BROWSE` and `SELECT` on catalogs, schemas and tables. `RUN` on approved jobs. |
+| Scoped automation API | **Available** | Scope templates, per-token permissions, OpenAPI and approved job start, status, history, cancel and repair. |
 | Volumes and functions | **Read** | Listed and inspectable. |
 | Model registry | **Full** | Register, rename, describe, versions, copy and delete. Favorites, tags, aliases and deployment jobs. |
 | Model serving | **Partial** | MLflow pyfunc models on CPU in the API process. Traffic split, metrics and events. No GPU, scale-to-zero or gateway. |

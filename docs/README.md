@@ -10,6 +10,7 @@ Boathouse is an open-source, self-hosted web UI for Unity Catalog OSS, Spark SQL
 | [User guide](user-guide.md) | Learn the catalog explorer, SQL editor, notebooks, dashboards, jobs and models. |
 | [Integrations](integrations.md) | Connect model providers, AI command-line tools and remote Spark compute. |
 | [Governance and security](governance-and-security.md) | Turn on sign-in, manage grants and understand the trust boundary. |
+| [Workspace API](api.md) | Issue scoped tokens and automate jobs and other workspace workflows. |
 | [AI guardrails](ai-guardrails.md) | Control AI input and output with rulesets, AI roles and AI identities. |
 | [Troubleshooting](troubleshooting.md) | Fix common problems with the stack and the workspace. |
 | [FAQ](faq.md) | Find quick answers. |

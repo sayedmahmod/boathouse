@@ -46,7 +46,7 @@ The FastAPI gateway solves both problems. Next.js rewrites `/api/*` to the gatew
 
 1. The browser sends a request to `/api/...` on the Next.js origin.
 2. Next.js rewrites the request to the gateway at `LAKEHOUSE_API_URL`.
-3. When governance is on, the gateway authenticates the session or bearer token and checks grants.
+3. When governance is on, the gateway authenticates the session or bearer token. It checks API scopes and applicable resource grants.
 4. The router calls Spark Connect, Unity Catalog or the state database.
 5. Long statements run asynchronously. The UI polls their state and can cancel them. Cancel interrupts the Spark job through its job tag.
 

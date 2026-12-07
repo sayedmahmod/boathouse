@@ -35,6 +35,7 @@ _PLACEHOLDER_NOTE = (
 class EditState(TypedDict, total=False):
     request: dict[str, Any]
     principal: dict | None
+    require_bound_identity: bool
     actor: str
     provider: str
     model: str
@@ -100,7 +101,10 @@ def _blocking_message(findings: list[dict]) -> str:
 async def resolve_policy(state: EditState) -> dict:
     request = state["request"]
     try:
-        identity = guardrails.resolve_identity(request["surface"] or "editor", request.get("identity_id", ""), state.get("principal"))
+        identity = guardrails.resolve_identity(
+            request["surface"] or "editor", request.get("identity_id", ""), state.get("principal"),
+            require_bound=state.get("require_bound_identity", False),
+        )
         policy = guardrails.build_policy(identity)
         guardrails.check_rate(policy)
         guardrails.check_model_allowed(policy, state["provider"], state["model"])

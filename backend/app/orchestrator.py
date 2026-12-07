@@ -245,12 +245,15 @@ def drain_queue() -> None:
         if not job:
             db.execute("UPDATE job_runs SET status='CANCELED', ended_at=? WHERE id=?", (db.now(), run["id"]))
             continue
-        running = db.query_one(
-            "SELECT COUNT(*) AS n FROM job_runs WHERE job_id = ? AND status = 'RUNNING'", (run["job_id"],)
-        )
-        if int((running or {}).get("n") or 0) < max(1, int(job.get("max_concurrent_runs") or 1)):
-            db.execute("UPDATE job_runs SET status='RUNNING' WHERE id=?", (run["id"],))
-            db.execute("UPDATE jobs SET last_run_at = ? WHERE id = ?", (db.now(), run["job_id"]))
+        with db.transaction() as conn:
+            promoted = conn.execute(
+                "UPDATE job_runs SET status='RUNNING' WHERE id=? AND status='QUEUED' AND"
+                " (SELECT COUNT(*) FROM job_runs WHERE job_id = ? AND status = 'RUNNING') < ?",
+                (run["id"], run["job_id"], max(1, int(job.get("max_concurrent_runs") or 1))),
+            ).rowcount
+            if promoted:
+                conn.execute("UPDATE jobs SET last_run_at = ? WHERE id = ?", (db.now(), run["job_id"]))
+        if promoted:
             _launch(run["id"], wait=False)
 
 
@@ -259,11 +262,13 @@ def cancel_run(run_id: str) -> bool:
     if not run:
         return False
     if run["status"] == "QUEUED":
-        db.execute(
-            "UPDATE job_runs SET status='CANCELED', ended_at=?, end_state_message=? WHERE id=?",
-            (db.now(), "canceled while queued", run_id),
-        )
-        return True
+        with db.transaction() as conn:
+            canceled = conn.execute(
+                "UPDATE job_runs SET status='CANCELED', ended_at=?, end_state_message=? WHERE id=? AND status='QUEUED'",
+                (db.now(), "canceled while queued", run_id),
+            ).rowcount
+        if canceled:
+            return True
     with _active_lock:
         control = _active.get(run_id)
     if not control:
@@ -273,7 +278,8 @@ def cancel_run(run_id: str) -> bool:
     return True
 
 
-def repair_run(run_id: str, params: dict[str, Any] | None = None) -> dict[str, Any] | None:
+def repair_run(run_id: str, params: dict[str, Any] | None = None, *,
+               respect_concurrency: bool = False) -> dict[str, Any] | None:
     """Re-run the failed part of a completed run, in place."""
     run = db.query_one("SELECT * FROM job_runs WHERE id = ?", (run_id,))
     if not run or run["status"] not in ("FAILED", "CANCELED", "SUCCESS"):
@@ -297,12 +303,19 @@ def repair_run(run_id: str, params: dict[str, Any] | None = None) -> dict[str, A
                 "condition_result": None, "iterations": [], "output": {},
             })
     merged = _resolve_params(job, {**db.loads(run.get("trigger_params"), {}), **(params or {})})
-    db.execute(
-        "UPDATE job_runs SET status='RUNNING', ended_at=NULL, error=NULL, end_state_message=NULL,"
-        " repair_count = repair_count + 1, task_runs=?, trigger_params=? WHERE id=?",
-        (db.dumps(task_runs), db.dumps(merged), run_id),
-    )
-    db.execute("UPDATE jobs SET last_run_at = ? WHERE id = ?", (db.now(), run["job_id"]))
+    with db.transaction() as conn:
+        current_job = conn.execute("SELECT max_concurrent_runs FROM jobs WHERE id = ?", (run["job_id"],)).fetchone()
+        if not current_job or (respect_concurrency and running_count(run["job_id"]) >= max(1, current_job["max_concurrent_runs"])):
+            return None
+        claimed = conn.execute(
+            "UPDATE job_runs SET status='RUNNING', ended_at=NULL, error=NULL, end_state_message=NULL,"
+            " repair_count = repair_count + 1, task_runs=?, trigger_params=?"
+            " WHERE id=? AND status=? AND repair_count=?",
+            (db.dumps(task_runs), db.dumps(merged), run_id, run["status"], run["repair_count"]),
+        )
+        if not claimed.rowcount:
+            return None
+        conn.execute("UPDATE jobs SET last_run_at = ? WHERE id = ?", (db.now(), run["job_id"]))
     threading.Thread(target=_run_worker, args=(run_id,), kwargs={"repair_keys": repair_keys},
                      name=f"repair-{run_id[:8]}", daemon=True).start()
     return db.query_one("SELECT * FROM job_runs WHERE id = ?", (run_id,))

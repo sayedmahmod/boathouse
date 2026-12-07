@@ -900,7 +900,8 @@ def _surface_ok(identity: dict, surface: str) -> bool:
     return "*" in identity["surfaces"] or surface in identity["surfaces"]
 
 
-def resolve_identity(surface: str, identity_id: str = "", principal: dict | None = None) -> dict | None:
+def resolve_identity(surface: str, identity_id: str = "", principal: dict | None = None, *,
+                     require_bound: bool = False) -> dict | None:
     """Pick the AI identity for a request.
 
     A workspace identity that is bound to AI identities may only use those, on
@@ -913,6 +914,13 @@ def resolve_identity(surface: str, identity_id: str = "", principal: dict | None
     identities = [i for i in list_identities() if i["enabled"]]
     principal_id = principal["id"] if principal else None
     bound = [i for i in identities if principal_id and principal_id in i["principal_ids"]]
+    if require_bound:
+        candidates = [i for i in bound if _surface_ok(i, surface) or not i["surfaces"]]
+        if identity_id:
+            candidates = [i for i in candidates if i["id"] == identity_id]
+        if not candidates:
+            raise PolicyError(403, "Assign an enabled AI identity for this service account and surface")
+        return next((i for i in candidates if surface in i["surfaces"]), candidates[0])
     if identity_id:
         identity = get_identity(identity_id)
         if not identity or not identity["enabled"]:

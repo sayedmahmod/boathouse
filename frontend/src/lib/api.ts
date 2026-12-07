@@ -61,7 +61,7 @@ import type {
   GuardrailEvent, GuardrailOverview, GuardrailRule, GuardrailRuleset, GuardrailRulesetInput, GuardrailStreamEvent,
   GuardrailTrail, WorkspacePrincipalRef,
 } from "./guardrails";
-import type { GovernanceAudit, GovernanceGrant, GovernancePrincipal, GovernanceRole, GovernanceSnapshot, WorkspaceSession } from "./governance";
+import type { ApiScopeCatalog, ApiTokenInput, GovernanceAudit, GovernanceGrant, GovernancePrincipal, GovernanceRole, GovernanceSnapshot, WorkspaceSession } from "./governance";
 
 import type {
   CatalogConnection, ComputeInput, ComputeProbe, ComputeTarget, ComputeTargets, CredentialInput,
@@ -154,6 +154,7 @@ export const api = {
 
   governance: {
     snapshot: () => get<GovernanceSnapshot>("/governance"),
+    scopeCatalog: () => get<ApiScopeCatalog>("/governance/api-scopes"),
     audit: () => get<GovernanceAudit[]>("/governance/audit?limit=200"),
     createPrincipal: (body: { name: string; kind: "user" | "service"; is_admin?: boolean; password?: string }) =>
       post<GovernancePrincipal>("/governance/principals", body),
@@ -165,8 +166,8 @@ export const api = {
     grant: (body: { subject_type: "principal" | "role"; subject_id: string; level: GovernanceGrant["level"]; path: string; privilege: GovernanceGrant["privilege"] }) =>
       post<{ id: string }>("/governance/grants", body),
     revoke: (id: string) => del<void>(`/governance/grants/${enc(id)}`),
-    issueToken: (id: string, label: string, days: number) =>
-      post<{ id: string; secret: string; expires_at: string }>(`/governance/principals/${enc(id)}/tokens`, { label, days }),
+    issueToken: (id: string, body: ApiTokenInput) =>
+      post<{ id: string; secret: string; expires_at: string }>(`/governance/principals/${enc(id)}/tokens`, body),
     revokeToken: (id: string) => del<void>(`/governance/tokens/${enc(id)}`),
   },
 

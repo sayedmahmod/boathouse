@@ -35,6 +35,23 @@ export interface GovernanceToken {
   label: string;
   created_at: string;
   expires_at: string;
+  scopes: string[] | null;
+  template_id: string | null;
+  job_ids: string[] | null;
+}
+
+export interface ApiScopeCatalog {
+  scopes: { id: string; label: string; description: string; trusted: boolean; operations: string[] }[];
+  templates: { id: string; label: string; description: string; scopes: string[] }[];
+  job_scopes: string[];
+}
+
+export interface ApiTokenInput {
+  label: string;
+  days: number;
+  template_id?: string;
+  scopes: string[];
+  job_ids?: string[];
 }
 
 export interface GovernanceSnapshot {
