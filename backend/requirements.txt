@@ -10,3 +10,5 @@ mlflow-skinny>=3,<4
 scikit-learn>=1.5
 cloudpickle>=3
 skops>=0.10
+# Guarded AI edit pipeline (app/ai_graph.py). Tracing to hosted services is off.
+langgraph>=1.2,<2

@@ -31,6 +31,7 @@ This table compares common capabilities of commercial lakehouse platforms with w
 | Model registry | **Full** | Register, rename, describe, versions, copy and delete. Favorites, tags, aliases and deployment jobs. |
 | Model serving | **Partial** | MLflow pyfunc models on CPU in the API process. Traffic split, metrics and events. No GPU, scale-to-zero or gateway. |
 | AI-assisted cell editing | **Partial** | Edits SQL and Python cells through a local Codex or Claude Code CLI, or a registered model provider. |
+| AI guardrails | **Available** | Typed rulesets for AI input and output, AI roles, AI identities, repair loop, playground and decision log. See [AI guardrails](ai-guardrails.md). |
 | Natural-language SQL | **No** | No conversational data assistant. |
 | Data marketplace and partner integrations | **No** | No open-source equivalent. |
 

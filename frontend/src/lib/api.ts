@@ -56,6 +56,11 @@ import type {
   WorkspaceObject,
   WorkspaceSummary,
 } from "./types";
+import type {
+  AiIdentity, AiIdentityInput, AiRole, AiRoleInput, EffectivePolicy, EvaluationInput, EvaluationResult, GuardrailCatalog,
+  GuardrailEvent, GuardrailOverview, GuardrailRule, GuardrailRuleset, GuardrailRulesetInput, GuardrailStreamEvent,
+  GuardrailTrail, WorkspacePrincipalRef,
+} from "./guardrails";
 import type { GovernanceAudit, GovernanceGrant, GovernancePrincipal, GovernanceRole, GovernanceSnapshot, WorkspaceSession } from "./governance";
 
 import type {
@@ -163,6 +168,32 @@ export const api = {
     issueToken: (id: string, label: string, days: number) =>
       post<{ id: string; secret: string; expires_at: string }>(`/governance/principals/${enc(id)}/tokens`, { label, days }),
     revokeToken: (id: string) => del<void>(`/governance/tokens/${enc(id)}`),
+  },
+
+  guardrails: {
+    overview: () => get<GuardrailOverview>("/guardrails/overview"),
+    catalog: () => get<GuardrailCatalog>("/guardrails/catalog"),
+    defaults: () => get<(GuardrailRulesetInput & { rules: GuardrailRule[] })[]>("/guardrails/defaults"),
+    rulesets: () => get<GuardrailRuleset[]>("/guardrails/rulesets"),
+    createRuleset: (body: GuardrailRulesetInput) => post<GuardrailRuleset>("/guardrails/rulesets", body),
+    saveRuleset: (id: string, body: GuardrailRulesetInput) => put<GuardrailRuleset>(`/guardrails/rulesets/${enc(id)}`, body),
+    deleteRuleset: (id: string) => del<void>(`/guardrails/rulesets/${enc(id)}`),
+    roles: () => get<AiRole[]>("/guardrails/roles"),
+    createRole: (body: AiRoleInput) => post<AiRole>("/guardrails/roles", body),
+    saveRole: (id: string, body: AiRoleInput) => put<AiRole>(`/guardrails/roles/${enc(id)}`, body),
+    deleteRole: (id: string) => del<void>(`/guardrails/roles/${enc(id)}`),
+    identities: () => get<{ identities: AiIdentity[]; principals: WorkspacePrincipalRef[] }>("/guardrails/identities"),
+    createIdentity: (body: AiIdentityInput) => post<AiIdentity>("/guardrails/identities", body),
+    saveIdentity: (id: string, body: AiIdentityInput) => put<AiIdentity>(`/guardrails/identities/${enc(id)}`, body),
+    deleteIdentity: (id: string) => del<void>(`/guardrails/identities/${enc(id)}`),
+    policy: (surface: string, identityId = "") =>
+      get<EffectivePolicy>(`/guardrails/policy?surface=${enc(surface)}&identity_id=${enc(identityId)}`),
+    evaluate: (body: EvaluationInput) => post<EvaluationResult>("/guardrails/evaluate", body),
+    events: (filters: { decision?: string; identity_id?: string; stage?: string } = {}) => {
+      const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value) as [string, string][]);
+      return get<GuardrailEvent[]>(`/guardrails/events?${query}`);
+    },
+    clearEvents: () => del<void>("/guardrails/events"),
   },
 
   catalog: {
@@ -499,11 +530,15 @@ export const api = {
         selection?: { start: number; end: number };
         context?: { tables: string[] };
         surface: string;
+        identity_id?: string;
       },
       handlers: {
         onDelta?: (text: string) => void;
-        onDone?: (output: string, usage: Record<string, unknown>) => void;
-        onError?: (message: string) => void;
+        /** Redacted text so far. Replaces everything streamed before. */
+        onSnapshot?: (text: string) => void;
+        onGuardrail?: (event: GuardrailStreamEvent) => void;
+        onDone?: (output: string, usage: Record<string, unknown>, guardrails?: GuardrailTrail) => void;
+        onError?: (message: string, guardrails?: GuardrailTrail) => void;
       },
     ) => {
       const controller = new AbortController();
@@ -539,15 +574,20 @@ export const api = {
             for (const frame of frames) {
               const line = frame.trim();
               if (!line.startsWith("data:")) continue;
-              let event: { type: string; text?: string; output?: string; message?: string; usage?: Record<string, unknown> };
+              let event: {
+                type: string; text?: string; output?: string; message?: string; usage?: Record<string, unknown>;
+                guardrails?: GuardrailTrail;
+              } & Partial<GuardrailStreamEvent>;
               try {
                 event = JSON.parse(line.slice(5).trim());
               } catch {
                 continue;
               }
               if (event.type === "delta") handlers.onDelta?.(event.text ?? "");
-              else if (event.type === "done") handlers.onDone?.(event.output ?? "", event.usage ?? {});
-              else if (event.type === "error") handlers.onError?.(event.message ?? "Failed");
+              else if (event.type === "snapshot") handlers.onSnapshot?.(event.text ?? "");
+              else if (event.type === "guardrail") handlers.onGuardrail?.(event as GuardrailStreamEvent);
+              else if (event.type === "done") handlers.onDone?.(event.output ?? "", event.usage ?? {}, event.guardrails);
+              else if (event.type === "error") handlers.onError?.(event.message ?? "Failed", event.guardrails);
             }
           }
         } catch (err) {

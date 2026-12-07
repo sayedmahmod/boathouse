@@ -4,11 +4,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import ai, provider_connections
+from .. import ai, ai_graph, guardrails, provider_connections
+from ..config import settings
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -24,7 +25,11 @@ def _status_payload() -> dict[str, Any]:
         if models:
             providers.append({"id": connection["id"], "name": connection["name"], "bin": "", "available": True,
                               "version": connection["protocol"], "models": models, "reasoning_efforts": []})
-    return {"providers": providers, "active": ai.active(), "usage": ai.usage_summary()}
+    identities = [
+        {"id": row["id"], "name": row["name"], "kind": row["kind"], "surfaces": row["surfaces"], "description": row["description"]}
+        for row in guardrails.list_identities() if row["enabled"] and not row["principal_ids"]
+    ]
+    return {"providers": providers, "active": ai.active(), "usage": ai.usage_summary(), "identities": identities}
 
 
 @router.get("/status")
@@ -75,46 +80,42 @@ class EditContext(BaseModel):
 
 
 class EditIn(BaseModel):
-    source: str
-    language: str = "sql"
-    instruction: str = ""
+    source: str = Field(max_length=guardrails.MAX_TEXT)
+    language: str = Field(default="sql", max_length=32)
+    instruction: str = Field(default="", max_length=20000)
     selection: Selection | None = None
     context: EditContext | None = None
-    surface: str = ""
+    surface: str = Field(default="", max_length=48)
+    # Empty picks the AI identity bound to the caller or to the surface.
+    identity_id: str = Field(default="", max_length=64)
 
 
 @router.post("/edit")
-async def edit(body: EditIn) -> StreamingResponse:
+async def edit(body: EditIn, request: Request) -> StreamingResponse:
     active = ai.active()
     provider, model = active["provider"], active["model"]
-    reasoning_effort = active["reasoning_effort"]
-    selection = body.selection.model_dump() if body.selection else None
-    prompt = ai.build_prompt(
-        source=body.source,
-        language=body.language,
-        instruction=body.instruction,
-        selection=selection,
-        available_tables=body.context.tables if body.context else None,
-    )
+    principal = getattr(request.state, "principal", None)
+    state = {
+        "request": {
+            "source": body.source,
+            "language": body.language,
+            "instruction": body.instruction,
+            "selection": body.selection.model_dump() if body.selection else None,
+            "tables": body.context.tables if body.context else [],
+            "surface": body.surface or "editor",
+            "identity_id": body.identity_id,
+        },
+        "principal": dict(principal) if principal else None,
+        "actor": principal["name"] if principal else settings.workspace_user,
+        "provider": provider,
+        "model": model,
+        "reasoning_effort": active["reasoning_effort"],
+    }
 
     async def gen():
         final: dict[str, Any] | None = None
         try:
-            connection = provider_connections.connection(provider)
-            if not connection:
-                raise ValueError("Select an available model in Settings")
-            async for event in provider_connections.generate(connection, model, prompt, reasoning_effort):
-                if event.get("type") == "done":
-                    event["output"] = ai.strip_fences(event["output"].strip())
-                    validation_error = ai.validate_generated_output(
-                        body.language, str(event.get("output") or "")
-                    )
-                    if validation_error:
-                        event = {
-                            **event,
-                            "type": "error",
-                            "message": validation_error,
-                        }
+            async for event in ai_graph.run_edit(state):
                 if event.get("type") in ("done", "error"):
                     final = event
                 yield f"data: {json.dumps(event)}\n\n"

@@ -4,14 +4,16 @@
  *  selection — streamed live as a diff you accept or reject. Shared by the SQL
  *  editor and notebook cells. The model is a local CLI (Claude Code / Codex),
  *  reached through the workspace API's streamed /ai/edit endpoint. */
-import { Sparkles } from "lucide-react";
+import { ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Button, IconButton, Modal, SegmentedControl, Spinner, useToast } from "@/components/ui";
+import { FindingList } from "@/components/guardrails/shared";
+import { Badge, Button, IconButton, Modal, SegmentedControl, Select, Spinner, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { diffLines } from "@/lib/diff";
+import type { GuardrailTrail } from "@/lib/guardrails";
 import type { AiStatus } from "@/lib/types";
 
 type Mode = "whole" | "selection";
@@ -145,6 +147,9 @@ function AiEditModal({
   const [phase, setPhase] = useState<"prompt" | "streaming" | "review">("prompt");
   const [streamed, setStreamed] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [identityId, setIdentityId] = useState("");
+  const [trail, setTrail] = useState<GuardrailTrail | null>(null);
+  const [progress, setProgress] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -157,6 +162,9 @@ function AiEditModal({
 
   const active = status?.providers.find((p) => p.id === status.active.provider);
   const ready = !!active?.available;
+  const identities = (status?.identities ?? []).filter(
+    (i) => i.surfaces.length === 0 || i.surfaces.includes("*") || i.surfaces.includes(surface),
+  );
 
   const before = value;
   const after =
@@ -168,6 +176,8 @@ function AiEditModal({
     setPhase("streaming");
     setStreamed("");
     setError(null);
+    setTrail(null);
+    setProgress("Checking guardrails…");
     controllerRef.current = api.ai.edit(
       {
         source: value,
@@ -177,15 +187,27 @@ function AiEditModal({
         selection:
           mode === "selection" && selection ? { start: selection.from, end: selection.to } : undefined,
         surface,
+        identity_id: identityId || undefined,
       },
       {
         onDelta: (t) => setStreamed((s) => s + t),
-        onDone: (output) => {
+        onSnapshot: (t) => setStreamed(t),
+        onGuardrail: (event) => {
+          if (event.stage === "policy") setTrail({ ...event, findings: [] });
+          else if (event.stage === "input")
+            setProgress(event.decision === "redact" ? "Sensitive input hidden from the model. Generating…" : "Generating…");
+          else if (event.stage === "output") setProgress("Checking the answer…");
+          else if (event.stage === "repair")
+            setProgress(`Answer broke a guardrail. Asking for a fix (${event.attempt}/${event.max_repairs})…`);
+        },
+        onDone: (output, _usage, guardrails) => {
           setStreamed(output);
+          setTrail(guardrails ?? null);
           setPhase("review");
         },
-        onError: (message) => {
+        onError: (message, guardrails) => {
           setError(message);
+          setTrail(guardrails ?? null);
           setPhase("prompt");
         },
       },
@@ -255,6 +277,16 @@ function AiEditModal({
                 },
               ].filter((o) => o.value === "whole" || hasSelection)}
             />
+            {identities.length > 1 && (
+              <Select
+                className="w-52"
+                value={identityId}
+                onChange={setIdentityId}
+                disabled={phase === "streaming"}
+                ariaLabel="AI identity"
+                options={[{ value: "", label: "Automatic identity" }, ...identities.map((i) => ({ value: i.id, label: i.name }))]}
+              />
+            )}
             <span className="ml-auto">
               {active?.name ?? status?.active.provider}
               {status?.active.model ? ` · ${status.active.model}` : ""}
@@ -288,6 +320,8 @@ function AiEditModal({
             <div style={{ fontSize: 12, color: "var(--text-danger)" }}>{error}</div>
           )}
 
+          {trail && phase !== "streaming" && <GuardrailSummary trail={trail} />}
+
           {phase !== "prompt" && (
             <div>
               <div
@@ -295,7 +329,7 @@ function AiEditModal({
                 style={{ fontSize: 11, color: "var(--text-secondary)" }}
               >
                 {phase === "streaming" ? <Spinner size={11} /> : <Sparkles size={11} />}
-                {phase === "streaming" ? "Generating…" : "Proposed change"}
+                {phase === "streaming" ? progress || "Generating…" : "Proposed change"}
               </div>
               <DiffView before={before} after={after} streaming={phase === "streaming"} />
             </div>
@@ -357,5 +391,39 @@ function DiffView({
       )}
       {streaming && <span style={{ opacity: 0.5, padding: "0 8px" }}>▍</span>}
     </pre>
+  );
+}
+
+/** What the guardrails did for this edit: identity, decisions and findings. */
+function GuardrailSummary({ trail }: { trail: GuardrailTrail }) {
+  const [open, setOpen] = useState(false);
+  const findings = trail.findings ?? [];
+  const blocked = trail.input_decision === "block" || trail.output_decision === "block";
+  const notes = [
+    trail.input_decision === "redact" && "sensitive input hidden from the model",
+    trail.output_decision === "redact" && "parts of the answer redacted",
+    trail.repairs ? `${trail.repairs} repair${trail.repairs === 1 ? "" : "s"}` : "",
+    trail.mode === "monitor" && "monitor mode",
+  ].filter(Boolean);
+  return (
+    <div
+      className="rounded-[4px] px-2.5 py-2"
+      style={{ fontSize: 12, border: `1px solid ${blocked ? "var(--border-danger)" : "var(--border)"}`, background: "var(--bg-secondary)" }}
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        {blocked ? <ShieldAlert size={13} style={{ color: "var(--text-danger)" }} /> : <ShieldCheck size={13} style={{ color: "var(--text-success)" }} />}
+        <span>
+          Guardrails {trail.identity ? <>as <strong>{trail.identity.name}</strong></> : "applied"}
+        </span>
+        {trail.role && <Badge>{trail.role.name}</Badge>}
+        {notes.length > 0 && <span style={{ color: "var(--text-secondary)" }}>· {notes.join(" · ")}</span>}
+        {findings.length > 0 && (
+          <button type="button" className="ml-auto" style={{ color: "var(--link)" }} onClick={() => setOpen(!open)}>
+            {open ? "Hide" : "Show"} {findings.length} finding{findings.length === 1 ? "" : "s"}
+          </button>
+        )}
+      </div>
+      {open && <div className="mt-2"><FindingList findings={findings} /></div>}
+    </div>
   );
 }

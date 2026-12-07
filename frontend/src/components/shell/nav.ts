@@ -1,4 +1,4 @@
-import { Bell, Boxes, CloudCog, Database, FileCode, Folder, History, Import, LayoutDashboard, ListChecks, NotebookText, Server, ShieldCheck, Terminal, Workflow } from "lucide-react";
+import { Bell, Boxes, CloudCog, Database, FileCode, Folder, History, Import, LayoutDashboard, ListChecks, NotebookText, Server, ShieldAlert, ShieldCheck, Terminal, Workflow } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 interface NavItem {
@@ -22,6 +22,7 @@ export const NAV: NavSection[] = [
       { label: "Catalog", href: "/catalog", icon: Database, also: ["/lineage"] },
       { label: "Compute", href: "/compute", icon: Server },
       { label: "Access", href: "/governance", icon: ShieldCheck },
+      { label: "AI guardrails", href: "/ai-guardrails", icon: ShieldAlert },
     ],
   },
   {

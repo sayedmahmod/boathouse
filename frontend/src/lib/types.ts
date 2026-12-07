@@ -814,6 +814,8 @@ export interface AiStatus {
   providers: AiProviderStatus[];
   active: { provider: "codex" | "claude"; model: string; reasoning_effort: ReasoningEffort | "" };
   usage: AiUsageSummary;
+  /** AI identities a person can choose in the editor. */
+  identities?: { id: string; name: string; kind: "assistant" | "service"; surfaces: string[]; description: string }[];
 }
 
 export interface AppConfig {

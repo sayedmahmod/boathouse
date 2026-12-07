@@ -273,9 +273,13 @@ _PYTHON_GUIDANCE = (
 
 def build_prompt(
     *, source: str, language: str, instruction: str,
-    selection: dict[str, int] | None, available_tables: list[str] | None = None
+    selection: dict[str, int] | None, available_tables: list[str] | None = None,
+    role_instructions: str = "",
 ) -> str:
     lang = language or "text"
+    system = _SYSTEM
+    if role_instructions.strip():
+        system += f"\n\nWorkspace role instructions:\n{role_instructions.strip()}"
     instruction = instruction.strip() or "Improve this cell."
     language_context = ""
     if lang.lower() == "python":
@@ -298,7 +302,7 @@ def build_prompt(
         start, end = selection["start"], selection["end"]
         marked = source[:start] + _SEL_OPEN + source[start:end] + _SEL_CLOSE + source[end:]
         return (
-            f"{_SYSTEM}\n\n"
+            f"{system}\n\n"
             f"Only the text between {_SEL_OPEN} and {_SEL_CLOSE} may change. "
             f"Output ONLY the replacement for that marked span (without the markers), "
             f"nothing else.\n\n"
@@ -307,7 +311,7 @@ def build_prompt(
             f"Cell (with the target span marked):\n{marked}"
         )
     return (
-        f"{_SYSTEM}\n\n"
+        f"{system}\n\n"
         f"Instruction: {instruction}{language_context}\n\n"
         f"Language: {lang}\n"
         f"Current cell:\n{source}"

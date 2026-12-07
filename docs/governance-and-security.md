@@ -62,6 +62,10 @@ Boathouse grants control requests that go through the Boathouse API. They do not
 - Arbitrary SQL, Python notebooks and workspace administration need a trusted administrator. A Python cell runs inside the API process.
 - Boathouse supports local identities and table-level access. It has no row filters, column masks or per-user Spark isolation.
 
+## AI guardrails
+
+AI guardrails check the input and output of every AI edit. Credentials are redacted before they reach a model. See [AI guardrails](ai-guardrails.md).
+
 ## Secrets
 
 - Provider credentials are encrypted with `LAKEHOUSE_INTEGRATION_KEY`, or with a private `.integration-key` file next to the database. Back up the key with the database.

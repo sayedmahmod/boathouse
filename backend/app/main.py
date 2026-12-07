@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from . import compute_connections, compute_monitor, db, governance, scheduler, serving as serving_runtime, spark
 from .config import settings
 from .routers import (
-    ai, alerts, catalog, compute, dashboards, governance as governance_routes, ingestion, integrations, jobs, lineage, notebooks, pipelines,
+    ai, alerts, catalog, compute, dashboards, governance as governance_routes, guardrails, ingestion, integrations, jobs, lineage, notebooks, pipelines,
     serving, sql, streaming, workspace,
 )
 
@@ -66,13 +66,13 @@ async def governance_audit(request: Request, call_next):
 async def validation_error(request: Request, exc: RequestValidationError):
     from fastapi.exception_handlers import request_validation_exception_handler
 
-    if request.url.path.startswith(("/api/auth/", "/api/governance/", "/api/integrations/")):
+    if request.url.path.startswith(("/api/auth/", "/api/governance/", "/api/integrations/", "/api/guardrails/")):
         errors = [{key: entry[key] for key in ("loc", "msg", "type")} for entry in exc.errors()]
         return JSONResponse({"detail": errors}, status_code=422, headers={"Cache-Control": "no-store"})
     return await request_validation_exception_handler(request, exc)
 
 
-for router in (catalog, sql, compute, jobs, pipelines, dashboards, alerts, notebooks, lineage, workspace, streaming, ingestion, ai, serving, governance_routes, integrations):
+for router in (catalog, sql, compute, jobs, pipelines, dashboards, alerts, notebooks, lineage, workspace, streaming, ingestion, ai, serving, governance_routes, guardrails, integrations):
     app.include_router(router.router, prefix="/api")
 
 

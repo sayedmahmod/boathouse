@@ -408,6 +408,66 @@ CREATE TABLE IF NOT EXISTS governance_audit (
     status INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_governance_audit_time ON governance_audit(time DESC);
+
+-- AI guardrails: typed rulesets, AI roles, AI identities and their decisions.
+CREATE TABLE IF NOT EXISTS ai_guardrail_rulesets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    is_global INTEGER NOT NULL DEFAULT 0,
+    priority INTEGER NOT NULL DEFAULT 100,
+    rules TEXT NOT NULL DEFAULT '[]',
+    builtin INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_roles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT 'enforce' CHECK(mode IN ('enforce', 'monitor')),
+    instructions TEXT NOT NULL DEFAULT '',
+    ruleset_ids TEXT NOT NULL DEFAULT '[]',
+    max_repairs INTEGER NOT NULL DEFAULT 1,
+    restore_redactions INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_identities (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'assistant' CHECK(kind IN ('assistant', 'service')),
+    role_id TEXT NOT NULL REFERENCES ai_roles(id),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    surfaces TEXT NOT NULL DEFAULT '[]',
+    principal_ids TEXT NOT NULL DEFAULT '[]',
+    ruleset_ids TEXT NOT NULL DEFAULT '[]',
+    allowed_models TEXT NOT NULL DEFAULT '[]',
+    max_requests_per_hour INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_guardrail_events (
+    id TEXT PRIMARY KEY,
+    time TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    identity_id TEXT,
+    identity_name TEXT NOT NULL DEFAULT '',
+    role_name TEXT NOT NULL DEFAULT '',
+    surface TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    enforced INTEGER NOT NULL DEFAULT 1,
+    findings TEXT NOT NULL DEFAULT '[]',
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    attempt INTEGER NOT NULL DEFAULT 0,
+    duration_ms REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ai_guardrail_events_time ON ai_guardrail_events(time DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_guardrail_events_identity ON ai_guardrail_events(identity_id, time DESC);
 """
 
 

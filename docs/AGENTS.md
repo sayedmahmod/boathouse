@@ -22,6 +22,7 @@ User and contributor documentation for Boathouse. The rules in the [root AGENTS.
 | `architecture.md` | Components and request flow |
 | `integrations.md` | Model providers, adapters, compute targets |
 | `governance-and-security.md` | Users, grants, tokens, trust boundary |
+| `ai-guardrails.md` | AI rulesets, AI roles, AI identities and the guarded edit pipeline |
 | `feature-coverage.md`, `limitations.md`, `roadmap.md` | What works, what does not, what comes next |
 | `troubleshooting.md`, `faq.md`, `development.md` | Problems, answers, contributor setup |
 | `assets/` | Screenshots and brand files |

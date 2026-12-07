@@ -52,7 +52,7 @@ The FastAPI gateway solves both problems. Next.js rewrites `/api/*` to the gatew
 
 ## Workspace state
 
-Unity Catalog OSS stores catalog metadata only. Boathouse keeps everything else in SQLite: notebooks, saved queries, query history, dashboards, jobs and runs, pipelines, alerts, lineage edges, model favorites, tags and aliases, serving endpoints, compute samples and governance data. The default file is `backend/data/workspace.db`. See [configuration](configuration.md).
+Unity Catalog OSS stores catalog metadata only. Boathouse keeps everything else in SQLite: notebooks, saved queries, query history, dashboards, jobs and runs, pipelines, alerts, lineage edges, model favorites, tags and aliases, serving endpoints, compute samples, governance data and AI guardrails with their decision log. The default file is `backend/data/workspace.db`. See [configuration](configuration.md).
 
 ## Resilience
 
